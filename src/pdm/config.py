@@ -46,3 +46,7 @@ ALARM_MIN_HITS = 5            # ...alarm if at least 5 of them are above thresho
 
 # ---------- Evaluation ----------
 EARLY_WARNING_HOURS = 6       # an alarm up to 6 h before a failure counts as a hit
+
+# ---------- Features ----------
+FEATURE_WINDOWS = ["30min", "60min"]   # rolling window lengths
+MOTOR_OFF_AMPS = 1.0                   # Motor_current below this = motor off
