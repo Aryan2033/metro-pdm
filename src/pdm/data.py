@@ -1,5 +1,7 @@
 """Load the raw MetroPT-3 CSV, clean it, cache it, and resample it to 1 minute."""
 
+import numpy as np
+
 import pandas as pd
 
 from pdm import config
@@ -65,3 +67,23 @@ def load_minute_data(use_cache: bool = True) -> pd.DataFrame:
     config.PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     minute.to_parquet(MINUTE_PARQUET)
     return minute
+
+def in_periods(index: pd.DatetimeIndex, periods, buffer: str = "0min") -> np.ndarray:
+    """True for every timestamp inside any (start, end) period, widened by 'buffer' on both sides."""
+    buffer = pd.Timedelta(buffer)
+    mask = np.zeros(len(index), dtype=bool)
+    for start, end in periods:
+        mask |= (index >= pd.Timestamp(start) - buffer) & (index <= pd.Timestamp(end) + buffer)
+    return mask
+
+
+def split_train_test(feats: pd.DataFrame):
+    """Train = before TRAIN_END minus the excluded episodes. Test = from TRAIN_END on."""
+    train_end = pd.Timestamp(config.TRAIN_END)
+
+    train = feats[feats.index < train_end]
+    excluded = in_periods(train.index, config.TRAIN_EXCLUDE, config.TRAIN_EXCLUDE_BUFFER)
+    train = train[~excluded]
+
+    test = feats[feats.index >= train_end]
+    return train, test

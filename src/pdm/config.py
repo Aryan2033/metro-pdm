@@ -50,3 +50,17 @@ EARLY_WARNING_HOURS = 6       # an alarm up to 6 h before a failure counts as a 
 # ---------- Features ----------
 FEATURE_WINDOWS = ["30min", "60min"]   # rolling window lengths
 MOTOR_OFF_AMPS = 1.0                   # Motor_current below this = motor off
+
+# ---------- Training data cleaning ----------
+# Leak-like episodes found INSIDE the training period (see scripts/inspect_train_episodes.py):
+# compressor pumped nonstop for a long time without reaching cutoff pressure.
+# Not documented as failures, but physically not normal operation -> removed from training.
+TRAIN_EXCLUDE = [
+    ("2020-03-06 22:36", "2020-03-06 23:04"),
+    ("2020-03-11 06:09", "2020-03-11 06:15"),
+    ("2020-03-12 01:10", "2020-03-12 11:54"),
+    ("2020-03-27 08:06", "2020-03-27 11:43"),
+    ("2020-03-28 08:16", "2020-03-28 08:49"),
+    ("2020-03-28 23:34", "2020-03-29 19:49"),
+]
+TRAIN_EXCLUDE_BUFFER = "2h"   # also remove 2 h before and after each episode
