@@ -87,3 +87,24 @@ def split_train_test(feats: pd.DataFrame):
 
     test = feats[feats.index >= train_end]
     return train, test
+
+
+def find_frozen(minute: pd.DataFrame, col: str = "Oil_temperature",
+                min_minutes: int = None) -> np.ndarray:
+    """True for minutes inside a run where `col` stays exactly the same for >= min_minutes."""
+    if min_minutes is None:
+        min_minutes = config.FROZEN_MIN_MINUTES
+
+    values = minute[col]
+    changed = values.diff().ne(0)                                   # value differs from previous minute
+    gap = minute.index.to_series().diff() != pd.Timedelta("1min")   # time gap also ends a run
+    run_id = (changed | gap).cumsum()                               # each run gets its own number
+
+    run_length = values.groupby(run_id).transform("size")           # length of the run each minute is in
+    return (run_length >= min_minutes).to_numpy()
+
+
+def remove_frozen(minute: pd.DataFrame) -> pd.DataFrame:
+    """Drop minutes where the logger seems frozen (sensor values stuck at one exact value)."""
+    frozen = find_frozen(minute)
+    return minute[~frozen]

@@ -64,3 +64,10 @@ TRAIN_EXCLUDE = [
     ("2020-03-28 23:34", "2020-03-29 19:49"),
 ]
 TRAIN_EXCLUDE_BUFFER = "2h"   # also remove 2 h before and after each episode
+
+# ---------- Alarm episodes & evaluation ----------
+ALARM_MERGE_GAP = "30min"     # alarm minutes closer than this = same alarm episode
+POST_FAILURE_BUFFER = "3h"    # alarms up to 3 h after a failure ends are not counted as false
+
+# ---------- Data quality ----------
+FROZEN_MIN_MINUTES = 30   # Oil_temperature exactly constant this long = frozen logger, drop it
