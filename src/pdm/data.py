@@ -77,12 +77,18 @@ def in_periods(index: pd.DatetimeIndex, periods, buffer: str = "0min") -> np.nda
     return mask
 
 
-def split_train_test(feats: pd.DataFrame):
-    """Train = before TRAIN_END minus the excluded episodes. Test = from TRAIN_END on."""
+def split_train_test(feats: pd.DataFrame, exclude=None):
+    """Train = before TRAIN_END minus the excluded episodes. Test = from TRAIN_END on.
+
+    exclude: list of (start, end) periods to remove from training.
+             None = use config.TRAIN_EXCLUDE, [] = remove nothing.
+    """
+    if exclude is None:
+        exclude = config.TRAIN_EXCLUDE
     train_end = pd.Timestamp(config.TRAIN_END)
 
     train = feats[feats.index < train_end]
-    excluded = in_periods(train.index, config.TRAIN_EXCLUDE, config.TRAIN_EXCLUDE_BUFFER)
+    excluded = in_periods(train.index, exclude, config.TRAIN_EXCLUDE_BUFFER)
     train = train[~excluded]
 
     test = feats[feats.index >= train_end]

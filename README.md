@@ -1,11 +1,13 @@
-# Predictive maintenance on a metro train air compressor (MetroPT-3)
+# Anomaly detection for air leaks in a Porto metro train compressor (MetroPT-3)
 
-Early detection of air leaks in the air production unit of a Porto metro train,
-using unsupervised anomaly detection on real sensor data.
+Detecting air leaks in the air production unit of a Porto metro train with
+unsupervised anomaly detection on real sensor data. Early warning, meaning an
+alarm before a leak is documented, was a hoped-for outcome. As the results
+show, it happened only for one of the four leaks.
 
 This is Phase 1 of a larger project. The goal is an end-to-end MLOps system
 (model service, live stream, monitoring, retraining). Phase 1 is the core:
-data, features, two baseline models and an honest evaluation.
+data, features, two baseline models and an event-level evaluation.
 
 ## The problem
 
@@ -18,120 +20,188 @@ never reaches 10 bar.
 ![Sensor signals around an air leak](docs/leak_signals.png)
 
 The dataset has 4 documented air leaks between April and July 2020.
-The question: can a model trained only on normal data raise an alarm for
-these leaks, ideally before they are reported, without too many false alarms?
+The question: does a model trained only on normal data raise an alarm during
+these leaks (or before them), without too many false alarms?
 
 ## Data
 
 - MetroPT-3 dataset, UCI Machine Learning Repository (dataset 791)
 - 1.5 million rows, one every ~10 seconds, 1 Feb to 1 Sep 2020
 - 7 analog sensors (pressures, oil temperature, motor current) and 8 digital signals
-- The data is not in this repo. Download it from UCI and put the CSV in `data/raw/`.
+- The data is not in this repo (see "How to run")
 
 ## Approach
 
 1. **Resample** to 1-minute averages. For digital signals, the average is the
-   share of the minute the signal was on.
-2. **Features** over rolling windows of 30 and 60 minutes, looking backwards
-   only (no future data):
-   share of time pumping, number of on/off switches, share of time motor off,
-   mean motor current, max and min tank pressure, mean oil temperature.
-   These come from what a leak does physically, which I looked at in plots first.
-3. **Two baseline models**, trained only on data before 1 April 2020:
+   share of the minute the signal was on. Minutes without any data are dropped.
+2. **Remove frozen data:** runs where the oil temperature stays at exactly the
+   same value for 30 minutes or more (see finding 2).
+3. **Features** over rolling windows of 30 and 60 minutes, looking backwards
+   only (no future data): share of time pumping, number of on/off switches,
+   share of time motor off, mean motor current, max and min tank pressure,
+   mean oil temperature. These come from what a leak does physically,
+   which I looked at in plots first.
+4. **Two baseline models**, trained only on data before 1 April 2020:
    Isolation Forest and PCA reconstruction error.
-4. **Alarm rule:** threshold = 99.9th percentile of the training scores.
-   An alarm is raised when at least 5 of the last 10 minutes are above it.
-5. **Event-level evaluation:** for each leak, was it caught (alarm from 6 h
-   before the start until the end), and how early or late was the first alarm.
-   Plus false alarm episodes per week.
+5. **Alarm rule:** threshold = 99.9th percentile of the training scores.
+   A minute is an alarm minute when at least 5 of the last 10 minutes are above it.
+6. **Event-level evaluation** against the 4 documented leaks (see "Results"
+   for the exact definitions).
 
 ## What I found in the data
 
-These findings changed the results more than the choice of model did.
-
 **1. The "normal" training data contained leak-like episodes.**
-My first models caught only 1–3% of leak minutes. When I looked at the training
-data, I found 6 episodes in March 2020 with the leak signature: the compressor
-running nonstop for up to 20 hours without reaching cutoff pressure. None of
-them is documented as a failure. The models had learned that this is normal.
-After removing these episodes (with a 2 h buffer) from training, both models
-caught about 98% of leak minutes.
-
-I found these episodes because I already knew what a leak looks like from the
-documented failures. A maintenance engineer would know this signature too,
-but it is still a small use of knowledge from the test period, so I mention it here.
+I found 6 episodes in March 2020 with the leak signature: the compressor
+running nonstop for up to 20 hours without reaching cutoff pressure.
+None of them is documented as a failure. I removed them (plus 2 hours on
+each side) from training. This was the most important decision in the
+project, and it was not independent of the test data: I recognised these
+episodes because I had already looked at the documented failures.
+See "Effect of the training cleanup" below for both results.
 
 **2. The data logger sometimes freezes.**
-In about 4% of the data, all analog values stay at exactly the same number for
-hours (for example oil temperature at exactly 65.0 °C for 2.5 days). Real sensors
-always show small changes. I remove runs where the oil temperature is exactly
-constant for 30 minutes or more, in training and test. This removed several
-false alarms, mostly for PCA.
+In about 4% of the data, the analog values stay at exactly the same number
+for hours (for example oil temperature at exactly 65.0 °C for 2.5 days).
+Real sensors always show small changes. I treat these runs as missing data,
+in training and test.
 
 **3. The leak symptom appears weeks before some documented failures.**
-The three longest "false alarms" (12 April, 13 May, 19/20 May) all show the leak
-signature, 6 to 16 days before a documented leak. Together with the March
+The three longest "false alarms" (12 April, 13 May, 19/20 May) all show the
+leak signature, 6 to 16 days before a documented leak. Together with the March
 episodes, this suggests the leaks came and went for weeks before maintenance
-was recorded. This is a hypothesis. I don't have maintenance records to confirm it,
-so these episodes still count as false alarms in the results below.
+was recorded. This is a hypothesis. I don't have maintenance records to
+confirm it, so these episodes still count as false alarms in the results.
 
 ![Leak-like episode counted as a false alarm](docs/hidden_leak_example.png)
 
 ## Results
 
-Test period: 1 April to 1 September 2020 (about 22 weeks), 4 documented leaks.
+Test period: 1 April 2020 00:00 to 1 September 2020 04:00.
+That is 21.9 calendar weeks, of which 16.4 weeks have usable data
+(the rest is logger off, or frozen data removed in step 2).
+
+### How events and false alarms are counted
+
+- **Alarm episode:** alarm minutes less than 30 minutes apart are merged
+  into one episode.
+- **Event detected:** at least one alarm minute between 6 hours before the
+  documented start and the documented end of a leak.
+- **Time of first alarm:** first alarm minute in that window, relative to the
+  documented start. If an alarm episode was already running when the window
+  opened, the time is capped at 6 h before.
+- **False alarm episode:** an alarm episode that does not overlap any window
+  from 6 hours before a documented leak to 3 hours after its end.
+  The 3 hours after cover leaks that kept going past their documented end.
+- **False alarms per week** = false alarm episodes divided by calendar weeks
+  (21.9). Time without data is included in the denominator. Divided by weeks
+  with data (16.4) instead, the rates are about a third higher (see table).
+
+### Main results (with training cleanup)
 
 | | Isolation Forest | PCA reconstruction |
 |---|---|---|
-| Leaks caught | 4 / 4 | 4 / 4 |
-| Leak 1 (18 Apr) | 56 min after start | 56 min after start |
-| Leak 2 (29 May) | 18 min after start | 32 min after start |
-| Leak 3 (5 Jun) | 22 min after start | 42 min after start |
-| Leak 4 (15 Jul) | short alarm 6 h before, sustained alarm ~35 min before | 33 min before start |
-| False alarm episodes per week | 0.96 | 0.87 |
+| Documented events detected | 4 / 4 | 4 / 4 |
+| Leak 1 (18 Apr): first alarm | 56 min after documented start | 56 min after documented start |
+| Leak 2 (29 May): first alarm | 18 min after | 32 min after |
+| Leak 3 (5 Jun): first alarm | 22 min after | 42 min after |
+| Leak 4 (15 Jul): first alarm | 6 h before (short alarm at the threshold), sustained alarm about 35 min before | 33 min before |
+| Alarm episodes in total | 31 | 25 |
+| False alarm episodes | 21 | 19 |
+| False alarms per calendar week | 0.96 | 0.87 |
+| False alarms per week with data | 1.28 | 1.16 |
 
-How to read this honestly:
+**Detecting all four events does not mean the models predicted them.**
+Leaks 1–3 start suddenly. Both models raise the alarm 18 to 56 minutes
+*after* the documented start. That's detection, not early warning.
+The delay comes mostly from the 30/60-minute feature windows. For leak 1
+there is also no data in the hours before it, so the first alarm can only
+come once the features have enough data again.
 
-- **Leaks 1–3 start suddenly.** Both models detect them within about an hour,
-  not before. The delay comes mostly from the 30/60-minute feature windows.
-  For leak 1 there is also no data in the hours before it, so the first alarm
-  can only come after the features have enough data again.
-- **Leak 4 builds up slowly.** Both anomaly scores rise for about 12 hours
-  before the documented start, but the fixed threshold only reacts near the end.
-  The 6-hour alarm of Isolation Forest is a short alarm right at the threshold,
-  so I don't count it as a reliable early warning.
-- **About one false alarm episode per week.** Three of the longest ones show the
-  leak signature (see finding 3), so the real false alarm rate is probably lower.
+**Leak 4 is the only case with a warning before the documented start.**
+Both anomaly scores rise for about 12 hours before it, but the fixed threshold
+only reacts near the end. The 6-hour alarm of Isolation Forest is a short
+alarm right at the threshold, so I don't count it as a reliable early warning.
+PCA's alarm 33 minutes before the start is the clearest early warning in the results.
 
 ![Anomaly scores before and during leak 4](docs/scores_failure_4.png)
 
-With only 4 documented failures, these numbers are a first estimate, not a
-reliable benchmark. I stopped tuning at this point on purpose, to avoid fitting
-the method to these 4 events.
+### Effect of the training cleanup
+
+Same pipeline, same test data. The only difference is whether the 6 leak-like
+episodes are removed from training.
+
+| Training data | Model | Leak minutes above threshold | Events detected | First alarm per event (h, + = before start) | False alarms per calendar week |
+|---|---|---|---|---|---|
+| Not cleaned | Isolation Forest | 4.8% | 2 / 4 | missed, missed, −6.78, −2.43 | 0.46 |
+| Not cleaned | PCA | 1.1% | 2 / 4 | missed, −0.10, −0.25, missed | 0.59 |
+| Cleaned | Isolation Forest | 98.9% | 4 / 4 | −0.93, −0.30, −0.37, +6.00 | 0.96 |
+| Cleaned | PCA | 98.7% | 4 / 4 | −0.93, −0.53, −0.70, +0.55 | 0.87 |
+
+Without the cleanup, each model misses half of the leaks. The cleanup
+roughly doubles the false alarm rate, mostly because the leak-like episodes
+in April and May (finding 3) now raise alarms too.
+
+**The cleaned results are not an unbiased benchmark.** The cleanup was informed
+by knowing what the documented leaks look like. A maintenance engineer would
+know this signature too, but a fully independent evaluation would need
+failure labels that I did not look at while building the method.
+
+With only 4 documented leaks, all numbers here are a first estimate.
+I stopped tuning at this point on purpose, to avoid fitting the method to
+these 4 events.
 
 ## How to run
 
-Python 3.12, macOS or Linux.
+Tested with Python 3.12.14 on macOS. Exact package versions are in
+`requirements-lock.txt`.
 
 ```bash
 git clone https://github.com/Aryan2033/metro-pdm.git
 cd metro-pdm
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-lock.txt
 pip install -e .
 ```
 
-Download the MetroPT-3 CSV from UCI into `data/raw/`, then:
+**Data:** download the MetroPT-3 dataset from
+https://archive.ics.uci.edu/dataset/791, unzip it, and put the CSV here:
 
-```bash
-python3 scripts/run_baseline.py        # train, alarm, evaluate (results/ folder)
-python3 scripts/plot_scores.py         # score plots around each failure
-python3 scripts/explore_failures.py    # raw sensor plots around each failure
+```
+data/raw/MetroPT3(AirCompressor).csv
 ```
 
-Tests run without the real data. They use a small generated dataset with one
-fake leak:
+Expected columns: an unnamed index column, `timestamp`, `TP2`, `TP3`, `H1`,
+`DV_pressure`, `Reservoirs`, `Oil_temperature`, `Motor_current`, `COMP`,
+`DV_eletric`, `Towers`, `MPG`, `LPS`, `Pressure_switch`, `Oil_level`,
+`Caudal_impulses`. The first run caches the cleaned data as parquet in
+`data/processed/`.
+
+**Run:**
+
+```bash
+python3 scripts/run_baseline.py        # train, alarm, evaluate
+python3 scripts/run_ablation.py        # with vs. without training cleanup
+python3 scripts/plot_scores.py         # score plots around each leak
+python3 scripts/explore_failures.py    # raw sensor plots around each leak
+```
+
+All outputs go to `results/`:
+
+| File | Content |
+|---|---|
+| `<model>_events.csv` | one row per documented leak: detected, first alarm, lead time, alarm episode start |
+| `<model>_false_alarms.csv` | all false alarm episodes (start, end, alarm minutes) |
+| `<model>_scores.parquet` | anomaly score, threshold and alarm flag for every test minute |
+| `ablation_train_cleaning.csv` | the cleanup comparison table |
+| `scores_failure_<n>.png`, `failure_<n>.png` | plots |
+
+**Randomness:** Isolation Forest uses a fixed seed (`RANDOM_SEED = 42` in
+`src/pdm/config.py`). PCA has no random part here. All settings (windows,
+thresholds, failure dates, excluded episodes) are in `src/pdm/config.py`.
+
+**Tests** run without the real data. They use a small generated dataset
+with one fake leak:
 
 ```bash
 pytest -v
@@ -141,13 +211,13 @@ pytest -v
 
 ```
 src/pdm/
-  config.py       all settings: paths, failure dates, windows, alarm rule
-  data.py         loading, cleaning, 1-minute resampling, frozen-data removal
+  config.py       all settings: paths, failure dates, excluded episodes, windows, alarm rule
+  data.py         loading, cleaning, 1-minute resampling, frozen-data removal, train/test split
   features.py     rolling-window features (backward-looking only)
   models.py       Isolation Forest and PCA detectors, threshold
-  evaluate.py     alarm rule, alarm episodes, per-failure evaluation, false alarms
+  evaluate.py     alarm rule, alarm episodes, per-event evaluation, false alarms
   fake_data.py    small simulated dataset for tests
-scripts/          run_baseline.py and exploration / plotting scripts
+scripts/          run_baseline.py, run_ablation.py, exploration and plotting scripts
 tests/            17 pytest tests, incl. a "no future data" test and an end-to-end test
 ```
 
@@ -158,6 +228,7 @@ Ideas for improving detection (not done yet):
 - Shorter feature windows (e.g. 10 minutes) for faster detection, and measure the extra false alarms
 - A simple rule baseline ("pumping more than 80% of the last hour") to check whether ML adds value
 - A separate "logger frozen" alert instead of silently removing that data
+- An evaluation on failure labels not used while building the method
 
 Planned MLOps phases:
 2. MLflow experiment tracking, FastAPI model service, Docker
@@ -167,5 +238,6 @@ Planned MLOps phases:
 
 ## Data source
 
-Davari, N., Veloso, B., Ribeiro, R. P., & Gama, J. MetroPT-3 Dataset.
-UCI Machine Learning Repository. https://archive.ics.uci.edu/dataset/791
+MetroPT-3 Dataset, UCI Machine Learning Repository.
+https://archive.ics.uci.edu/dataset/791
+(Please use the citation given on that page.)
