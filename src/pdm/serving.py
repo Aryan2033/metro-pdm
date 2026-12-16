@@ -39,6 +39,9 @@ def score_minutes(bundle: dict, minute: pd.DataFrame) -> pd.DataFrame:
     feats = features.make_features(minute)
     feats = feats[bundle["feature_columns"]]          # same columns, same order as training
 
+    if feats.empty:                                   # too little history for any feature row
+        return pd.DataFrame(columns=["score", "above_threshold", "alarm"], index=feats.index)         # same columns, same order as training
+
     scores = bundle["detector"].score(feats)
     threshold = bundle["threshold"]
 

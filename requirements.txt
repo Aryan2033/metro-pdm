@@ -5,3 +5,6 @@ pyarrow
 matplotlib
 pytest
 mlflow
+fastapi
+uvicorn
+httpx

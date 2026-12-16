@@ -35,3 +35,12 @@ def test_score_minutes_raises_an_alarm_during_the_fake_leak(fake_minute):
 
     leak = result.loc[fake_data.FAKE_LEAK_START:fake_data.FAKE_LEAK_END]
     assert leak["alarm"].any()
+
+def test_score_minutes_with_too_little_history_returns_empty(fake_minute):
+    bundle = make_bundle(fake_minute)
+    ten_minutes = fake_minute.iloc[:10]           # far less than the 30 minutes the features need
+
+    result = serving.score_minutes(bundle, ten_minutes)
+
+    assert result.empty
+    assert list(result.columns) == ["score", "above_threshold", "alarm"]
