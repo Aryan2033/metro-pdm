@@ -4,7 +4,8 @@ Run from the project root:
     uvicorn pdm.api:app --reload --port 8000
 Docs and a test page:  http://127.0.0.1:8000/docs
 """
-
+import os
+from pathlib import Path
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -20,9 +21,16 @@ STATE = {}   # filled once at startup: the model bundle and its info
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Runs once: load the model at startup (before yield), clean up at shutdown (after)."""
-    STATE["bundle"] = serving.load_bundle()
-    STATE["info"] = json.loads(config.MODEL_INFO.read_text())
+    """Runs once: load the model at startup (before yield), clean up at shutdown (after).
+
+    The model files can be changed with environment variables
+    (used by tests and later by Docker); default = the files in models/.
+    """
+    bundle_path = os.environ.get("PDM_MODEL_BUNDLE", str(config.MODEL_BUNDLE))
+    info_path = os.environ.get("PDM_MODEL_INFO", str(config.MODEL_INFO))
+
+    STATE["bundle"] = serving.load_bundle(bundle_path)
+    STATE["info"] = json.loads(Path(info_path).read_text())
     yield
     STATE.clear()
 
