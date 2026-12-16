@@ -5,3 +5,6 @@ data/
 results/
 .pytest_cache/
 .DS_Store
+mlflow.db
+mlruns/
+mlartifacts/
