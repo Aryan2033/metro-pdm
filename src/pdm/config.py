@@ -71,3 +71,10 @@ POST_FAILURE_BUFFER = "3h"    # alarms up to 3 h after a failure ends are not co
 
 # ---------- Data quality ----------
 FROZEN_MIN_MINUTES = 30   # Oil_temperature exactly constant this long = frozen logger, drop it
+
+# ---------- MLflow and serving ----------
+MLFLOW_TRACKING_URI = f"sqlite:///{PROJECT_ROOT / 'mlflow.db'}"
+MLFLOW_EXPERIMENT = "metro-pdm-baselines"
+MODELS_DIR = PROJECT_ROOT / "models"
+MODEL_BUNDLE = MODELS_DIR / "model_bundle.joblib"
+MODEL_INFO = MODELS_DIR / "model_info.json"

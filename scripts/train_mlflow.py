@@ -16,8 +16,8 @@ import pandas as pd
 
 from pdm import config, data, evaluate, features, models
 
-TRACKING_URI = f"sqlite:///{config.PROJECT_ROOT / 'mlflow.db'}"
-EXPERIMENT_NAME = "metro-pdm-baselines"
+TRACKING_URI = config.MLFLOW_TRACKING_URI
+EXPERIMENT_NAME = config.MLFLOW_EXPERIMENT
 MINUTES_PER_WEEK = 7 * 24 * 60
 
 

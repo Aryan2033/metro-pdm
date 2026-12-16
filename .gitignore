@@ -8,3 +8,4 @@ results/
 mlflow.db
 mlruns/
 mlartifacts/
+models/
