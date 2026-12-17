@@ -5,9 +5,10 @@ unsupervised anomaly detection on real sensor data. Early warning, meaning an
 alarm before a leak is documented, was a hoped-for outcome. As the results
 show, it happened only for one of the four leaks.
 
-This is Phase 1 of a larger project. The goal is an end-to-end MLOps system
-(model service, live stream, monitoring, retraining). Phase 1 is the core:
-data, features, two baseline models and an event-level evaluation.
+This project is being built in phases towards an end-to-end MLOps system.
+Phase 1 (data, features, two baseline models, event-level evaluation) and
+Phase 2 (MLflow tracking, FastAPI model service, Docker) are done. Next is a
+replayed live stream with predictions stored in Postgres.
 
 ## The problem
 
@@ -192,119 +193,4 @@ All outputs go to `results/`:
 |---|---|
 | `<model>_events.csv` | one row per documented leak: detected, first alarm, lead time, alarm episode start |
 | `<model>_false_alarms.csv` | all false alarm episodes (start, end, alarm minutes) |
-| `<model>_scores.parquet` | anomaly score, threshold and alarm flag for every test minute |
-| `ablation_train_cleaning.csv` | the cleanup comparison table |
-| `scores_failure_<n>.png`, `failure_<n>.png` | plots |
-
-**Randomness:** Isolation Forest uses a fixed seed (`RANDOM_SEED = 42` in
-`src/pdm/config.py`). PCA has no random part here. All settings (windows,
-thresholds, failure dates, excluded episodes) are in `src/pdm/config.py`.
-
-**Tests** run without the real data. They use a small generated dataset
-with one fake leak:
-
-```bash
-pytest -v
-```
-## Serving the model (Phase 2)
-
-The trained model is tracked with MLflow, exported to a single file, and served
-by a FastAPI service that runs in Docker.
-
-**1. Track training runs with MLflow.** Every run records its settings, results,
-evaluation files, the model bundle and the git commit of the code.
-
-```bash
-python3 scripts/train_mlflow.py
-mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001   # http://127.0.0.1:5001
-```
-
-**2. Export the model for serving.** Takes the newest MLflow run of the chosen model
-(PCA, see below) and writes `models/model_bundle.joblib` (detector, threshold,
-feature column order) and `models/model_info.json` (model, MLflow run id, git commit).
-
-```bash
-python3 scripts/export_model.py
-```
-
-**3. One scoring path.** `pdm.serving.score_minutes()` does frozen-data removal,
-features, scoring, threshold and alarm rule. The check scripts, the tests and the
-API all call this one function, so what is evaluated and what is served cannot
-drift apart. `scripts/check_bundle.py` confirms it on the real test period:
-164,722 minutes compared, largest score difference 0, alarm minutes that differ 0.
-
-**Why PCA is served:** with 4 documented leaks neither model is clearly better.
-PCA has no randomness, is small and fast, and its error splits per feature,
-which helps explain alarms later.
-
-**4. The API.**
-
-| Endpoint | What it does |
-|---|---|
-| `GET /health` | service is up and the model is loaded |
-| `GET /model-info` | deployed model, MLflow run id, git commit, threshold, feature columns |
-| `POST /score` | 1-minute readings in (timestamp, COMP, Motor_current, Reservoirs, Oil_temperature), score / above_threshold / alarm per minute out |
-
-The API is stateless: each request must contain at least the last 60 minutes of
-readings, because the features look back 60 minutes. With less, it answers
-`422 Not enough history` instead of guessing. Run it locally:
-
-```bash
-uvicorn pdm.api:app --port 8000      # docs and a test page: http://127.0.0.1:8000/docs
-python3 scripts/try_api.py           # sends real data around leak 4
-```
-
-Sending 15 July 06:00–16:00 gives the first alarm at 13:57, the same as the
-offline evaluation.
-
-**5. Docker.** The image contains Python 3.12, only the packages needed for serving
-(exact versions in `requirements-serve.txt`, including the scikit-learn version
-the model was saved with), the code and the model. It runs as a non-root user and
-has a health check on `/health`.
-
-```bash
-docker build -t metro-pdm-api:0.1.0 .
-docker run --rm -p 8000:8000 --name metro-pdm-api metro-pdm-api:0.1.0
-```
-
-The container gives the same result as above (first alarm 13:57 on 15 July).
-
-## Project structure
-
-```
-```
-src/pdm/
-  config.py       all settings: paths, failure dates, excluded episodes, windows, alarm rule, MLflow
-  data.py         loading, cleaning, 1-minute resampling, frozen-data removal, train/test split
-  features.py     rolling-window features (backward-looking only)
-  models.py       Isolation Forest and PCA detectors, threshold
-  evaluate.py     alarm rule, alarm episodes, per-event evaluation, false alarms
-  serving.py      save/load the model bundle, score_minutes(): the one scoring path
-  api.py          FastAPI service: /health, /model-info, /score
-  fake_data.py    small simulated dataset for tests
-scripts/          baseline, ablation, MLflow training, model export, checks, plots, API demo
-tests/            27 pytest tests: data, features (no future data), evaluation,
-                  end-to-end pipeline, model bundle, API (incl. bad input)
-Dockerfile        serving image
-```
-
-## Next steps
-
-Ideas for improving detection (not done yet):
-- Alarm on a rising score trend, not only on a fixed threshold, for slow leaks like leak 4
-- Shorter feature windows (e.g. 10 minutes) for faster detection, and measure the extra false alarms
-- A simple rule baseline ("pumping more than 80% of the last hour") to check whether ML adds value
-- A separate "logger frozen" alert instead of silently removing that data
-- An evaluation on failure labels not used while building the method
-
-Planned MLOps phases:
-2. ~~MLflow experiment tracking, FastAPI model service, Docker~~ Done (see "Serving the model")
-3. Replay the data as a live stream, store predictions in Postgres
-4. Drift monitoring with Evidently, Grafana dashboard
-5. Scheduled retraining with Prefect, GitHub Actions CI, SHAP explanation for each alarm
-
-## Data source
-
-MetroPT-3 Dataset, UCI Machine Learning Repository.
-https://archive.ics.uci.edu/dataset/791
-(Please use the citation given on that page.)
+|
