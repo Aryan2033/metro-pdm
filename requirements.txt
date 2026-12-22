@@ -8,3 +8,4 @@ mlflow
 fastapi
 uvicorn
 httpx
+psycopg[binary]

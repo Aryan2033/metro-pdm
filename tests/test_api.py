@@ -86,3 +86,4 @@ def test_shuffled_readings_give_the_same_answer(client, fake_minute):
     sorted_answer = client.post("/score", json=body).json()
     shuffled_answer = client.post("/score", json=shuffled).json()
     assert sorted_answer == shuffled_answer
+ 
