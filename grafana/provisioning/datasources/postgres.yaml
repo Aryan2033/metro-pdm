@@ -1,0 +1,15 @@
+apiVersion: 1
+
+datasources:
+  - name: metro-pdm-postgres
+    uid: metro-pdm-pg
+    type: grafana-postgresql-datasource
+    url: db:5432
+    user: pdm
+    secureJsonData:
+      password: pdm
+    jsonData:
+      database: pdm
+      sslmode: disable
+      postgresVersion: 1700
+    isDefault: true

@@ -1,0 +1,110 @@
+{
+  "uid": "metro-pdm",
+  "title": "metro-pdm",
+  "tags": ["metro-pdm"],
+  "timezone": "utc",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "",
+  "time": { "from": "2020-04-01T00:00:00.000Z", "to": "2020-09-01T04:00:00.000Z" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Anomaly score vs threshold (max per bucket, log scale)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "scaleDistribution": { "type": "log", "log": 10 }, "lineWidth": 1 }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "threshold" },
+            "properties": [
+              { "id": "custom.lineStyle", "value": { "fill": "dash", "dash": [10, 10] } },
+              { "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(minute_ts, $__interval), max(score) AS score, max(threshold) AS threshold FROM predictions WHERE $__timeFilter(minute_ts) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Alarm minutes per day",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 9 },
+      "fieldConfig": {
+        "defaults": {
+          "custom": { "drawStyle": "bars", "fillOpacity": 80, "lineWidth": 1 }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('day', minute_ts) AS time, sum(alarm::int) AS alarm_minutes FROM predictions WHERE $__timeFilter(minute_ts) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Tank pressure (bar, left) and oil temperature (°C, right)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 9 },
+      "fieldConfig": {
+        "defaults": { "custom": { "lineWidth": 1 } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "oil_temperature_c" },
+            "properties": [ { "id": "custom.axisPlacement", "value": "right" } ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(minute_ts, $__interval), avg(reservoirs) AS reservoirs_bar, avg(oil_temperature) AS oil_temperature_c FROM sensor_readings WHERE $__timeFilter(minute_ts) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Alarm episodes (alarm minutes less than 30 min apart = one episode)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 17 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT min(minute_ts) AS start, max(minute_ts) AS \"end\", count(*) AS alarm_minutes FROM (SELECT minute_ts, sum(CASE WHEN prev IS NULL OR minute_ts - prev > interval '30 minutes' THEN 1 ELSE 0 END) OVER (ORDER BY minute_ts) AS episode FROM (SELECT minute_ts, lag(minute_ts) OVER (ORDER BY minute_ts) AS prev FROM predictions WHERE alarm AND $__timeFilter(minute_ts)) a) b GROUP BY episode ORDER BY start"
+        }
+      ]
+    }
+  ]
+}
