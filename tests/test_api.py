@@ -4,10 +4,9 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from pdm import api, serving
+from pdm import client as api_client
 
-from pdm import api, fake_data, serving
-
-COLUMNS = ["COMP", "Motor_current", "Reservoirs", "Oil_temperature"]
 
 
 @pytest.fixture
@@ -27,10 +26,8 @@ def client(fake_bundle, tmp_path, monkeypatch):
 
 
 def payload(minute, start, end):
-    """Turn a slice of 1-minute data into the JSON body the API expects."""
-    rows = minute.loc[start:end, COLUMNS].astype(float).reset_index()
-    rows["timestamp"] = rows["timestamp"].dt.strftime("%Y-%m-%dT%H:%M:%S")
-    return {"readings": rows.to_dict(orient="records")}
+    """The JSON body for a slice of 1-minute data (uses the shared client helper)."""
+    return api_client.to_payload(minute.loc[start:end])
 
 
 # ---------- normal use ----------

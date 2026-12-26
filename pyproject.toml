@@ -12,3 +12,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "integration: needs a running Postgres (start it with: docker compose up -d db)",
+]

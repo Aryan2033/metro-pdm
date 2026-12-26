@@ -12,10 +12,10 @@ import psycopg
 DEFAULT_URL = "postgresql://pdm:pdm@localhost:5432/pdm"
 
 
-def connect():
-    """Open a connection to the database."""
+def connect(timeout: int = 5):
+    """Open a connection to the database. Gives up after `timeout` seconds."""
     url = os.environ.get("PDM_DATABASE_URL", DEFAULT_URL)
-    return psycopg.connect(url)
+    return psycopg.connect(url, connect_timeout=timeout)
 
 
 SAVE_READINGS_SQL = """
