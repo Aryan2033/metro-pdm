@@ -25,3 +25,16 @@ CREATE TABLE IF NOT EXISTS predictions (
 
 -- Makes "give me all alarms in a time range" fast
 CREATE INDEX IF NOT EXISTS predictions_alarm_idx ON predictions (alarm, minute_ts);
+
+-- One row per week per feature: how far the feature moved away from the training data
+CREATE TABLE IF NOT EXISTS feature_drift (
+    week_start       TIMESTAMP        NOT NULL,
+    feature          TEXT             NOT NULL,
+    drift_score      DOUBLE PRECISION NOT NULL,
+    threshold        DOUBLE PRECISION NOT NULL,
+    drifted          BOOLEAN          NOT NULL,
+    reference_mean   DOUBLE PRECISION NOT NULL,
+    current_mean     DOUBLE PRECISION NOT NULL,
+    computed_at      TIMESTAMPTZ      NOT NULL DEFAULT now(),
+    PRIMARY KEY (week_start, feature)
+);

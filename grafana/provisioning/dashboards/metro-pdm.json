@@ -103,8 +103,66 @@
           "format": "table",
           "rawQuery": true,
           "rawSql": "SELECT min(minute_ts) AS start, max(minute_ts) AS \"end\", count(*) AS alarm_minutes FROM (SELECT minute_ts, sum(CASE WHEN prev IS NULL OR minute_ts - prev > interval '30 minutes' THEN 1 ELSE 0 END) OVER (ORDER BY minute_ts) AS episode FROM (SELECT minute_ts, lag(minute_ts) OVER (ORDER BY minute_ts) AS prev FROM predictions WHERE alarm AND $__timeFilter(minute_ts)) a) b GROUP BY episode ORDER BY start"
+        },
+            {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Drift score per week (selected features)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 29 },
+      "fieldConfig": { "defaults": { "custom": { "lineWidth": 2, "showPoints": "always" } }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT week_start AS time, feature AS metric, drift_score FROM feature_drift WHERE $__timeFilter(week_start) AND feature IN ('oil_temp_mean_60min', 'pump_switches_60min', 'pump_frac_60min', 'reservoirs_max_60min', 'motor_current_mean_60min') ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Drifted features per week (left) vs alarm minutes per week (bars, right)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 29 },
+      "fieldConfig": {
+        "defaults": { "custom": { "lineWidth": 2, "showPoints": "always" } },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "alarm_minutes" },
+            "properties": [
+              { "id": "custom.axisPlacement", "value": "right" },
+              { "id": "custom.drawStyle", "value": "bars" },
+              { "id": "custom.fillOpacity", "value": 60 }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT week_start AS time, sum(drifted::int) AS drifted_features FROM feature_drift WHERE $__timeFilter(week_start) GROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT date_trunc('week', minute_ts) AS time, sum(alarm::int) AS alarm_minutes FROM predictions WHERE $__timeFilter(minute_ts) GROUP BY 1 ORDER BY 1"
         }
       ]
     }
+
+      ]
+    }
+
   ]
 }

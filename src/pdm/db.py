@@ -75,3 +75,30 @@ def read_predictions(conn, run_id: str) -> pd.DataFrame:
         rows = cur.fetchall()
     df = pd.DataFrame(rows, columns=["minute_ts", "score", "above_threshold", "alarm"])
     return df.set_index("minute_ts")
+
+
+SAVE_DRIFT_SQL = """
+    INSERT INTO feature_drift
+        (week_start, feature, drift_score, threshold, drifted, reference_mean, current_mean)
+    VALUES (%s, %s, %s, %s, %s, %s, %s)
+    ON CONFLICT (week_start, feature) DO UPDATE SET
+        drift_score = EXCLUDED.drift_score,
+        threshold = EXCLUDED.threshold,
+        drifted = EXCLUDED.drifted,
+        reference_mean = EXCLUDED.reference_mean,
+        current_mean = EXCLUDED.current_mean,
+        computed_at = now()
+"""
+
+
+def save_drift(conn, week_start: pd.Timestamp, result: pd.DataFrame) -> int:
+    """Store one week's drift result (one row per feature) from drift.feature_drift()."""
+    rows = [
+        (week_start.to_pydatetime(), r.feature, float(r.drift_score), float(r.threshold),
+         bool(r.drifted), float(r.reference_mean), float(r.current_mean))
+        for r in result.itertuples()
+    ]
+    with conn.cursor() as cur:
+        cur.executemany(SAVE_DRIFT_SQL, rows)
+    conn.commit()
+    return len(rows)
