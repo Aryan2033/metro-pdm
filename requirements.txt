@@ -9,4 +9,3 @@ fastapi
 uvicorn
 httpx
 psycopg[binary]
-evidently

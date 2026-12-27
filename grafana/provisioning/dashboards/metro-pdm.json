@@ -5,7 +5,7 @@
   "timezone": "utc",
   "editable": true,
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "",
   "time": { "from": "2020-04-01T00:00:00.000Z", "to": "2020-09-01T04:00:00.000Z" },
   "panels": [
@@ -103,14 +103,19 @@
           "format": "table",
           "rawQuery": true,
           "rawSql": "SELECT min(minute_ts) AS start, max(minute_ts) AS \"end\", count(*) AS alarm_minutes FROM (SELECT minute_ts, sum(CASE WHEN prev IS NULL OR minute_ts - prev > interval '30 minutes' THEN 1 ELSE 0 END) OVER (ORDER BY minute_ts) AS episode FROM (SELECT minute_ts, lag(minute_ts) OVER (ORDER BY minute_ts) AS prev FROM predictions WHERE alarm AND $__timeFilter(minute_ts)) a) b GROUP BY episode ORDER BY start"
-        },
-            {
+        }
+      ]
+    },
+    {
       "id": 5,
       "type": "timeseries",
       "title": "Drift score per week (selected features)",
       "datasource": { "type": "grafana-postgresql-datasource", "uid": "metro-pdm-pg" },
       "gridPos": { "h": 9, "w": 12, "x": 0, "y": 29 },
-      "fieldConfig": { "defaults": { "custom": { "lineWidth": 2, "showPoints": "always" } }, "overrides": [] },
+      "fieldConfig": {
+        "defaults": { "custom": { "lineWidth": 2, "showPoints": "always" } },
+        "overrides": []
+      },
       "targets": [
         {
           "refId": "A",
@@ -160,9 +165,5 @@
         }
       ]
     }
-
-      ]
-    }
-
   ]
 }
