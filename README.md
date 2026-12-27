@@ -10,8 +10,9 @@ The project is built in phases towards a complete MLOps system. Done so far:
 - **Phase 1:** data pipeline, features, two baseline models, event-level evaluation
 - **Phase 2:** MLflow tracking, FastAPI model service, Docker
 - **Phase 3:** the data replayed as a live stream, predictions stored in Postgres
+- **Phase 4:** Grafana dashboard and weekly data drift monitoring
 
-Next is monitoring: data drift checks and a dashboard.
+Next is CI, scheduled retraining and explanations for each alarm.
 
 ## The problem
 
@@ -320,6 +321,62 @@ The database credentials in `docker-compose.yml` (`pdm`/`pdm`) are for local
 development only. The database tests are marked as integration tests and are
 skipped when Postgres isn't running.
 
+## Monitoring (Phase 4)
+
+A Grafana dashboard reads the predictions, readings and drift results straight
+from Postgres. Data drift is measured weekly against the training data.
+
+```bash
+docker compose up -d                          # API, Postgres, Grafana (http://localhost:3000)
+python3 scripts/backfill_predictions.py       # predictions for the whole test period
+python3 scripts/compute_weekly_drift.py       # weekly drift per feature -> Postgres
+```
+
+**Backfill.** Replaying five months through the API would take about an hour, so
+the predictions for 1 April – 1 September are written in one batch with
+`serving.score_minutes()`, the same function the API uses. Phase 3 showed both
+give the same alarms (0 differences), so the backfill is equivalent to the live
+stream. The dashboard shows the same 25 alarm episodes as the Phase 1 evaluation.
+
+**Dashboard as code.** The Postgres data source and the dashboard are files in
+`grafana/provisioning/`, loaded by Grafana at startup. No manual setup in the UI.
+Panels: anomaly score vs threshold, alarm minutes per day, tank pressure and oil
+temperature, alarm episodes, drift score per week, and drifted features vs alarm
+minutes per week. Times are shown in UTC, matching the data.
+
+**How drift is measured.** For each of the 14 features, the distribution of one
+week is compared with the training data (Feb–Mar) using the Wasserstein distance,
+divided by the training standard deviation. A score of 1 means the distribution
+moved by about one standard deviation. I first tried Evidently, but it imports
+pandas internals that no longer exist in pandas 3, so I implemented the measure
+with scipy.
+
+**Thresholds.** A fixed threshold of 0.1 flagged 13 of 14 features one week after
+training, so it said nothing. Instead, each training week is compared with the
+rest of the training data, and the highest score a normal training week reached
+becomes the threshold for that feature (0.5–1.8). This uses training data only.
+
+**What the drift shows.**
+
+- The compressor works harder in summer. From training to August, oil temperature
+  rises from 58.7 to 65.1 °C, the share of time pumping from 0.087 to 0.114, and
+  on/off switches per hour from 4.5 to 5.9. Why it uses more air in summer, the
+  data can't tell.
+- Drift spikes in April–June (`reservoirs_max`, `pump_frac`) come from the leaks
+  and leak-like episodes themselves. They change the weekly feature distributions.
+- **Does drift explain the false alarms? No. The false alarms caused the drift
+  spikes, not the other way round. The real summer drift in July and August came
+  with almost no alarms, because the model reacts to broken relationships between
+  features, and summer shifted the values but kept the relationships.**
+
+**Limits.** With only two months of training data, normal week-to-week variation
+and slow seasonal change can't be separated well. The calibrated thresholds miss
+the August drift (scores about 1.5, thresholds about 1.5), even though the drift
+scores show a clear plateau from July on. The scores over time are more useful
+than the yes/no flag. Better: a longer reference period (a full year), drift
+computed only on non-alarm minutes, and a high percentile instead of the maximum
+once there are more reference weeks.
+
 ## Project structure
 
 ```
@@ -332,16 +389,18 @@ src/pdm/
   serving.py      save/load the model bundle, score_minutes(): the one scoring path
   api.py          FastAPI service: /health, /model-info, /score
   client.py       helpers for programs that call the API (table <-> JSON)
-  db.py           write and read sensor readings and predictions in Postgres
+  db.py           write and read readings, predictions and drift results in Postgres
+  drift.py        data drift per feature, thresholds calibrated on training weeks
   fake_data.py    small simulated dataset for tests
 scripts/          baseline, ablation, MLflow training, model export, checks, plots,
-                  API demo, stream replay, live vs offline comparison
-tests/            33 pytest tests: data, features (no future data), evaluation,
+                  API demo, stream replay, live vs offline comparison, backfill, drift
+tests/            39 pytest tests: data, features (no future data), evaluation,
                   end-to-end pipeline, model bundle, API (incl. bad input),
-                  client, database (integration)
+                  client, drift, database (integration)
+grafana/            provisioned data source and dashboard (configuration as code)
 db/init.sql         database tables
 Dockerfile          serving image
-docker-compose.yml  API + Postgres
+docker-compose.yml  API + Postgres + Grafana
 ```
 
 ## Next steps
@@ -354,13 +413,18 @@ Ideas for improving detection (not done yet):
 - A separate "logger frozen" alert instead of silently removing that data
 - An evaluation on failure labels I didn't use while building the method
 
+Ideas for better monitoring:
+
+- A longer reference period (a full year) and drift computed only on non-alarm minutes
+- Re-evaluate Evidently once it supports pandas 3
+
 MLOps phases:
 
 1. ~~Data, features, baseline models, event-level evaluation~~ Done
 2. ~~MLflow experiment tracking, FastAPI model service, Docker~~ Done
 3. ~~Replay the data as a live stream, store predictions in Postgres~~ Done
-4. Drift monitoring with Evidently, Grafana dashboard
-5. Scheduled retraining with Prefect, GitHub Actions CI, SHAP explanation for each alarm
+4. ~~Drift monitoring and Grafana dashboard~~ Done (my own drift measure instead of Evidently, see "Monitoring")
+5. GitHub Actions CI, scheduled retraining with Prefect, explanation for each alarm
 
 ## Data source
 
