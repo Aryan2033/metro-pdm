@@ -30,6 +30,7 @@ def conn():
     with connection.cursor() as cur:
         cur.execute("DELETE FROM predictions WHERE model_run_id = %s", (TEST_RUN_ID,))
         cur.execute("DELETE FROM sensor_readings WHERE minute_ts < '2000-01-01'")
+        cur.execute("DELETE FROM feature_drift WHERE week_start < '2000-01-01'")
     connection.commit()
     connection.close()
 
@@ -77,3 +78,17 @@ def test_readings_are_stored_once(conn):
         cur.execute("SELECT count(*) FROM sensor_readings WHERE minute_ts < '2000-01-01'")
         count = cur.fetchone()[0]
     assert count == 2
+
+def test_saving_drift_twice_gives_no_duplicates(conn):
+    result = pd.DataFrame({
+        "feature": ["a", "b"], "drift_score": [0.5, 2.0], "threshold": [1.0, 1.0],
+        "drifted": [False, True], "reference_mean": [0.0, 0.0], "current_mean": [0.1, 0.4],
+    })
+    week = pd.Timestamp("1999-01-04")
+
+    db.save_drift(conn, week, result)
+    db.save_drift(conn, week, result)
+
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM feature_drift WHERE week_start = %s", (week.to_pydatetime(),))
+        assert cur.fetchone()[0] == 2
