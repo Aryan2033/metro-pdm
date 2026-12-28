@@ -1,4 +1,4 @@
-# Anomaly detection for air leaks in a Porto metro train compressor (MetroPT-3)
+# Anomaly detection for air leaks in a Porto metro train compressor (MetroPT-3) ![tests](https://github.com/Aryan2033/metro-pdm/actions/workflows/ci.yml/badge.svg)
 
 I built this to detect air leaks in the air compressor of a Porto metro train,
 using unsupervised anomaly detection on real sensor data. I hoped for early
