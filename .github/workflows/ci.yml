@@ -1,0 +1,52 @@
+name: tests
+
+# When to run: on every push to main, and on every pull request
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # A Postgres container next to the job, for the database tests
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pdm
+          POSTGRES_PASSWORD: pdm
+          POSTGRES_DB: pdm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pdm -d pdm"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      PDM_DATABASE_URL: postgresql://pdm:pdm@localhost:5432/pdm
+      PDM_REQUIRE_DB: "1"     # database tests must run here, never skip
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-lock.txt
+          pip install -e .
+
+      - name: Create database tables
+        run: psql "$PDM_DATABASE_URL" -f db/init.sql
+
+      - name: Run tests
+        run: pytest -v

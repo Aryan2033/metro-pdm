@@ -3,7 +3,7 @@
 Start the database first:  docker compose up -d db
 Run only these:            pytest -m integration
 """
-
+import os
 import pandas as pd
 import psycopg
 import pytest
@@ -22,6 +22,8 @@ def conn():
     try:
         connection = db.connect(timeout=2)
     except psycopg.OperationalError:
+        if os.environ.get("PDM_REQUIRE_DB"):
+            raise          # in CI: a missing database is an error, not a reason to skip
         pytest.skip("Postgres is not running (start it with: docker compose up -d db)")
 
     yield connection
