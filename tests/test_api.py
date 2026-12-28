@@ -83,4 +83,18 @@ def test_shuffled_readings_give_the_same_answer(client, fake_minute):
     sorted_answer = client.post("/score", json=body).json()
     shuffled_answer = client.post("/score", json=shuffled).json()
     assert sorted_answer == shuffled_answer
- 
+
+
+def test_alarm_minutes_come_with_top_features(client, fake_minute):
+    window = fake_minute.loc["2020-01-02 11:00":"2020-01-02 15:00"]   # covers the fake leak
+    response = client.post("/score", json=api_client.to_payload(window))
+    assert response.status_code == 200
+
+    results = response.json()["results"]
+    alarms = [m for m in results if m["alarm"]]
+    assert alarms, "the fake leak should raise at least one alarm"
+    for m in alarms:
+        assert len(m["top_features"]) == 3
+    for m in results:
+        if not m["alarm"]:
+            assert m["top_features"] is None

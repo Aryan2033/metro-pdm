@@ -50,3 +50,35 @@ def score_minutes(bundle: dict, minute: pd.DataFrame) -> pd.DataFrame:
         "above_threshold": scores > threshold,
         "alarm": evaluate.alarm_minutes(scores, threshold),
     })
+
+def explain_minutes(bundle: dict, minute: pd.DataFrame, top_k: int = 3) -> pd.Series:
+    """For every scored minute: the top features behind its score (PCA models only).
+
+    Uses exactly the same features as score_minutes, so the explanation
+    always describes the score that was served.
+    """
+    from pdm import explain, features   # imported here to keep serving's start-up light
+
+    scored = score_minutes(bundle, minute)
+    if scored.empty:
+        return pd.Series(dtype=object, name="top_features")
+
+    detector = bundle["detector"]
+    cols = bundle["feature_columns"]
+    feats = features.make_features(minute)[cols].loc[scored.index]
+
+    shares = explain.feature_shares(explain.feature_errors(detector, feats))
+    normal = explain.normal_values(detector, cols)
+
+    result = {}
+    for ts, row in shares.iterrows():
+        result[ts] = [
+            {
+                "feature": feat,
+                "share": round(float(share), 3),
+                "value": round(float(feats.loc[ts, feat]), 3),
+                "normal": round(float(normal[feat]), 3),
+            }
+            for feat, share in row.nlargest(top_k).items()
+        ]
+    return pd.Series(result, name="top_features")

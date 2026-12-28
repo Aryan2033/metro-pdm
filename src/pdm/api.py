@@ -52,12 +52,18 @@ class MinuteReading(BaseModel):
 class ScoreRequest(BaseModel):
     readings: list[MinuteReading] = Field(min_length=1)
 
+class FeatureContribution(BaseModel):
+    feature: str
+    share: float      # this feature's share of the score (0..1)
+    value: float      # its value in this minute
+    normal: float     # its average in training
 
 class MinuteResult(BaseModel):
     timestamp: datetime
     score: float
     above_threshold: bool
     alarm: bool
+    top_features: list[FeatureContribution] | None = None   # only for alarm minutes
 
 
 class ScoreResponse(BaseModel):
@@ -99,9 +105,20 @@ def score(request: ScoreRequest):
             detail="Not enough history to compute features. "
                    "Send at least the last 60 minutes of 1-minute readings.")
 
+        # explanations only when there is an alarm, and only if the model supports them
+    explanations = None
+    if result["alarm"].any():
+        try:
+            explanations = serving.explain_minutes(STATE["bundle"], minute)
+        except TypeError:          # e.g. an Isolation Forest bundle: score without explanations
+            explanations = None
+
     results = [
-        MinuteResult(timestamp=ts, score=row.score,
-                     above_threshold=row.above_threshold, alarm=row.alarm)
+        MinuteResult(
+            timestamp=ts, score=row.score,
+            above_threshold=row.above_threshold, alarm=row.alarm,
+            top_features=explanations[ts] if (explanations is not None and row.alarm) else None,
+        )
         for ts, row in zip(result.index, result.itertuples())
     ]
     return ScoreResponse(

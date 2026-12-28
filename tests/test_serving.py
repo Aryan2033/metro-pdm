@@ -44,3 +44,20 @@ def test_score_minutes_with_too_little_history_returns_empty(fake_minute):
 
     assert result.empty
     assert list(result.columns) == ["score", "above_threshold", "alarm"]
+
+
+def test_explain_minutes_covers_the_scored_minutes(fake_bundle, fake_minute):
+    window = fake_minute.loc["2020-01-02 10:00":"2020-01-02 16:00"]
+    scored = serving.score_minutes(fake_bundle, window)
+    explained = serving.explain_minutes(fake_bundle, window)
+
+    assert list(explained.index) == list(scored.index)   # same minutes, same order
+    top = explained.iloc[-1]
+    assert len(top) == 3
+    assert all(0 <= f["share"] <= 1 for f in top)
+    assert sum(f["share"] for f in top) <= 1 + 1e-9      # top 3 can't be more than 100%
+
+
+def test_explain_minutes_empty_when_too_little_history(fake_bundle, fake_minute):
+    one_minute = fake_minute.iloc[[0]]
+    assert serving.explain_minutes(fake_bundle, one_minute).empty
