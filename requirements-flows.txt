@@ -1,0 +1,14 @@
+# Environment for the Prefect retraining flow (.venv-flows).
+# Separate from .venv because prefect 3.9 needs fastapi<0.166,
+# while the API uses fastapi 0.168.1.
+#
+# The ML versions MUST match requirements-serve.txt:
+# the flow writes the model file that the API loads.
+prefect==3.9.9
+mlflow==3.18.1
+numpy==2.5.5
+pandas==3.1.2
+scikit-learn==1.9.1
+scipy==1.18.1
+joblib==1.6.0
+pyarrow==26.0.1
