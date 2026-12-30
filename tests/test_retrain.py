@@ -70,3 +70,14 @@ def test_flagged_mask_covers_alarm_episode_with_buffer():
     assert flagged.min() <= pd.Timestamp("2020-01-01 10:30")   # buffer before
     assert flagged.max() >= pd.Timestamp("2020-01-01 14:00")   # buffer after
     assert not mask[0] and not mask[-1]                         # far away stays clean
+
+def test_reference_stops_the_bar_from_dropping():
+    # current already slipped to 0.45; reference is 0.23; candidate 0.68
+    candidate = model(window=result(fa=0.68))
+    current = model(window=result(fa=0.45))
+    reference = model(window=result(fa=0.23))
+
+    ok_without, _ = retrain.decide(candidate, current)            # old gate: allowed
+    ok_with, reasons = retrain.decide(candidate, current, reference)
+    assert ok_without
+    assert not ok_with and "best of current/reference" in reasons[0]

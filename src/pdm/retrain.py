@@ -70,7 +70,7 @@ def evaluate_on(detector, threshold, feats, failures=None) -> dict:
     }
 
 
-def decide(candidate: dict, current: dict) -> tuple[bool, list[str]]:
+def decide(candidate: dict, current: dict, reference: dict | None = None) -> tuple[bool, list[str]]:
     """The gate. Returns (promote?, reasons it failed).
 
     Each dict has: threshold, feature_columns,
@@ -93,10 +93,13 @@ def decide(candidate: dict, current: dict) -> tuple[bool, list[str]]:
     if p["caught"] < p["leaks"]:
         reasons.append(f"no longer detects {p['leaks'] - p['caught']} known past leak(s)")
 
-    cur_fa = current["window"]["false_alarms_per_week"]
-    limit = max(cur_fa * FA_REL_TOL, cur_fa + FA_ABS_TOL)
+        # the limit comes from the BETTER of current and reference, so the bar can't keep dropping
+    base_fa = current["window"]["false_alarms_per_week"]
+    if reference is not None:
+        base_fa = min(base_fa, reference["window"]["false_alarms_per_week"])
+    limit = max(base_fa * FA_REL_TOL, base_fa + FA_ABS_TOL)
     if w["false_alarms_per_week"] > limit:
         reasons.append(f"false alarms/week {w['false_alarms_per_week']:.2f} > allowed {limit:.2f} "
-                       f"(current model: {cur_fa:.2f})")
+                       f"(best of current/reference: {base_fa:.2f})")
 
     return len(reasons) == 0, reasons
